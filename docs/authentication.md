@@ -13,7 +13,7 @@ A combined datasets request needs the scope for **each** requested product. Miss
 
 ## Local development
 
-No key is created automatically. `APP_DEV_CLIENT_KEY` can seed a unique client key only with `APP_ENV=development`, a loopback listener, and memory persistence. Generate a new random 24–512 character value; see the [quickstart](quickstart.md). Do not use this shortcut on a shared or persistent deployment.
+No key is created automatically, except by `gateway --demo`, which prints a random read-only key that ends with the process or after 24 hours. `APP_DEV_CLIENT_KEY` can seed a unique client key only with `APP_ENV=development`, a loopback listener, and memory persistence. Generate a new random 24–512 character value; see the [quickstart](quickstart.md). Do not use this shortcut on a shared or persistent deployment.
 
 ## Staging and production
 

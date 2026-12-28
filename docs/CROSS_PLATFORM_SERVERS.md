@@ -13,10 +13,12 @@
 
 ```
 gateway [--env-file /path/to/gateway.env] [--check-config] [--service]
+gateway --demo [--demo-outage SOURCE]
 ```
 
 - `--env-file` loads KEY=value settings. Existing process environment variables override file settings. The file parser does not expand shell variables or execute code. Invalid or duplicate entries fail fast. Never log or commit secrets.
 - `--check-config` checks syntax and configuration only, not PostgreSQL connectivity, provider API keys, external network, or permission to bind the port.
+- `--demo` is a local, noncommercial evaluation and cannot run as a service. Never use it on a server. See the [quickstart](quickstart.md#one-command-demo).
 - `--service` is for the Windows SCM only. Do not set it in Linux systemd ExecStart.
 
 ### New environment configuration

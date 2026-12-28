@@ -1,56 +1,89 @@
-# Error Handling & Resilience Guide
+# Errors and retries
 
-The Universal API Platform provides a consistent, structured canonical error model across all endpoints.
-
----
-
-## 1. Canonical Error Response Format
-
-All errors return JSON with an `error` envelope containing machine-readable codes and actionable diagnostic metadata:
+Every error uses the same format, whichever provider was involved:
 
 ```json
 {
   "error": {
-    "code": "INVALID_QUERY_PARAMETER",
-    "message": "Missing required query parameter: location",
-    "request_id": "req-1724670000000000000",
-    "retryable": false
+    "code": "FORECAST_UPSTREAM_FAILED",
+    "message": "All eligible forecast providers failed",
+    "status": 502,
+    "request_id": "41bd04d8ebc2db1ff6d32f811282fa67",
+    "retryable": true
   }
 }
 ```
 
-### Error Fields
+| Field | Meaning |
+| --- | --- |
+| `code` | Stable name for your code to check. |
+| `message` | Explanation for people. It never includes credentials. |
+| `status` | The HTTP status. |
+| `request_id` | Matches the `X-Request-ID` response header. Quote it when you report a problem. |
+| `retryable` | `true` when the same request may work later. |
 
-- `code` (string): Machine-readable category code for programmatic error handling.
-- `message` (string): Human-friendly explanation sanitized to prevent leakage of internal credentials or stack traces.
-- `request_id` (string): Correlation ID matching the `X-Request-ID` response header for support and logging inquiries.
-- `retryable` (boolean): When `true`, indicates that the request failed due to a transient condition (e.g. rate limit, temporary upstream outage) and retrying after backoff may succeed.
+UWA has already tried every eligible provider before it returns an "all providers failed" error.
 
----
+## Client key
 
-## 2. Standard Error Code Catalog
+| Status | Code | Meaning | Retry? |
+| --- | --- | --- | --- |
+| 401 | `UNAUTHORIZED` | The key is missing or not valid. | No |
+| 401 | `KEY_REVOKED` | The key was revoked. | No |
+| 401 | `KEY_EXPIRED` | The key has expired. | No |
+| 403 | `FORBIDDEN` | The key lacks a required scope. | No |
+| 503 | `AUTH_BACKEND_UNAVAILABLE` | Keys cannot be checked right now. | Yes |
 
-| HTTP Status | Error Code | Description | Retryable? |
-| :--- | :--- | :--- | :--- |
-| `400 Bad Request` | `INVALID_QUERY_PARAMETER` | Required query parameter missing or malformed. | `false` |
-| `400 Bad Request` | `GEOCODING_INVALID_REQUEST` | Query text too long (>500 chars) or coordinates out of bounds. | `false` |
-| `401 Unauthorized` | `UNAUTHORIZED` | API key missing, empty, or invalid. | `false` |
-| `401 Unauthorized` | `KEY_REVOKED` | The provided API key has been revoked. | `false` |
-| `401 Unauthorized` | `KEY_EXPIRED` | The provided API key has passed its expiration timestamp. | `false` |
-| `403 Forbidden` | `INSUFFICIENT_SCOPE` | API key lacks the required permission scope. | `false` |
-| `413 Payload Too Large`| `PAYLOAD_TOO_LARGE` | Incoming request body exceeds 64 KB ceiling. | `false` |
-| `429 Too Many Requests`| `RATE_LIMIT_EXCEEDED` | Client exceeded token-bucket request rate limits. | `true` |
-| `502 Bad Gateway` | `UPSTREAM_ERROR` | All upstream providers in the fallback chain failed to respond. | `true` |
-| `502 Bad Gateway` | `GEOCODING_PROVIDER_ERROR`| Upstream geocoding providers failed to respond. | `true` |
-| `503 Service Unavailable`| `PROVIDER_NOT_AVAILABLE`| No active providers registered for the requested capability. | `true` |
-| `500 Internal Error` | `NORMALIZATION_ERROR` | Upstream provider responded with unparseable or malformed data. | `false` |
+## Request
 
----
+| Status | Code | Meaning | Retry? |
+| --- | --- | --- | --- |
+| 400 | `INVALID_QUERY_PARAMETER` | Weather request with a missing, unknown, or malformed parameter. | No |
+| 400 | `INVALID_FORECAST_REQUEST` | The same, for forecasts. | No |
+| 400 | `FORECAST_COORDINATES_REQUIRED` | Forecasts need `lat` and `lon` unless strict place names are on. | No |
+| 400 | `GEOCODING_INVALID_REQUEST` | Place search text or coordinates are not valid. | No |
+| 400 | `INVALID_astronomy_REQUEST` | Astronomy request not valid, for example no `date`. | No |
+| 400 | `COORDINATES_REQUIRED` | This kind of data needs `lat` and `lon`. | No |
+| 400 | `INVALID_DATASETS` | The `datasets` list is empty, too long, repeated, or has an unknown name. | No |
+| 400 | `INVALID_LOCATION` | A datasets request needs one place name or one coordinate pair. | No |
+| 400 | `INVALID_DATASET_OPTION` | An option such as `forecast.points` names a dataset you did not request, or is ambiguous. | No |
+| 422 | `AMBIGUOUS_LOCATION` | The place name matches more than one place. Use coordinates. | No |
+| 429 | `RATE_LIMIT_EXCEEDED` | Too many requests from this client. | Yes |
+| 503 | `RATE_LIMIT_BACKEND_UNAVAILABLE` | Shared limits cannot be checked right now. | Yes |
 
-## 3. Client Retry Best Practices
+## Providers
 
-When handling errors with `retryable: true`:
-1. **Respect `Retry-After` Header**: On `HTTP 429 Too Many Requests`, check the `Retry-After` header for the minimum seconds to wait.
-2. **Exponential Backoff with Full Jitter**:
-   $$\text{sleep} = \text{random}(0, \min(\text{max\_backoff}, \text{base} \times 2^{\text{attempt}}))$$
-3. **Limit Maximum Retries**: Do not retry more than 3–4 times to prevent cascading retry storms.
+| Status | Code | Meaning | Retry? |
+| --- | --- | --- | --- |
+| 503 | `PROVIDER_NOT_AVAILABLE` | No allowed provider for this place and kind of data. Check the gateway's settings. | Yes |
+| 503 | `FORECAST_PROVIDER_NOT_AVAILABLE` | The same, for forecasts. | Yes |
+| 503 | `PROVIDER_POLICY_CHANGED` | The rules changed during the request. | Yes |
+| 502 | `UPSTREAM_ERROR` | Every weather provider failed. | Yes |
+| 502 | `FORECAST_UPSTREAM_FAILED` | Every forecast provider failed. | Yes |
+| 502 | `FORECAST_DAILY_INVALID` | Not enough valid points for a daily summary. | Yes |
+| 502 | `FORECAST_INVALID_RESULT` | The gateway could not use its own forecast result. | Yes |
+| 502 | `GEOCODING_PROVIDER_ERROR` | Every place search provider failed. | Yes |
+| 502 | `UPSTREAM_astronomy_FAILED` | The astronomy provider failed. A timeout returns the same code with status 504. | Yes |
+| 502 | `PLACE_RESOLUTION_FAILED` | The place name could not be turned into coordinates. | No |
+| 504 | `UPSTREAM_TIMEOUT` | Weather or place search ran out of time. | Yes |
+| 504 | `FORECAST_TIMEOUT` | Forecast ran out of time. | Yes |
+
+## Gateway
+
+| Status | Code | Meaning | Retry? |
+| --- | --- | --- | --- |
+| 500 | `INTERNAL_ERROR`, `INTERNAL_SERVER_ERROR`, `SERIALIZATION_ERROR` | A fault in the gateway. Report it with the `request_id`. | No |
+| 503 | `SERVICE_UNAVAILABLE` | `/readiness` only: the gateway is not ready for traffic. | Yes |
+
+## Datasets requests
+
+`/v1/datasets` can succeed in part. Status `207` means some data arrived: read `data` as usual and look in `errors` for the rest. Each entry there holds the error that kind of data would have returned alone, or `DATASET_TIMEOUT` or `DATASET_UNAVAILABLE`. If nothing arrived, the status is `503`.
+
+Experimental routes follow the same pattern, with codes such as `AIR_QUALITY_UPSTREAM_FAILED` and `UPSTREAM_marine_FAILED`.
+
+## Retrying well
+
+1. Retry only when `retryable` is `true`.
+2. Wait at least as long as the `Retry-After` header says, when there is one.
+3. Double the wait each time and add some randomness, so many clients do not retry together.
+4. Stop after three or four attempts.

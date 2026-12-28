@@ -1,5 +1,7 @@
 # Local provider testing with Docker
 
+For a first look without any provider key, use the [one-command demo](quickstart.md#one-command-demo). This page is for testing your own provider accounts with PostgreSQL and Redis.
+
 Use `deployments/docker/.env` for private credentials and test settings. Git ignores this file. Start with [`.env.example`](../deployments/docker/.env.example); never commit or share filled-in keys. The Compose gateway is published on loopback only. The private test profile uses `APP_ENV=development`, `APP_DEPLOYMENT_USE=noncommercial`, and `APP_RELEASE_PROFILE=full_experimental` to exercise deferred data types locally. Keep production on `lean_v1`.
 
 ## What to add
@@ -17,7 +19,7 @@ Use `deployments/docker/.env` for private credentials and test settings. Git ign
 
 The operator policy must also enable each candidate. The default [policy example](../configs/provider-policy.example.json) leaves candidates disabled. Set `UWA_PROVIDER_POLICY_HOST_FILE` to a reviewed local copy and enable only approved rows. Compose mounts it read-only at `/etc/uwa/provider-policy.json`. A credential, flag, or policy row alone is insufficient. Regional NWS/Bright Sky routes also need a reviewed country-polygon index mounted into the container; the example Compose file does not supply one.
 
-Set `APP_PROVIDER_QUOTAS_JSON` to your real account limits and a smaller test budget. Multiple Open-Meteo products must share one quota `group` and identical unit/window settings; history and marine need reviewed weighted costs. The private test profile uses a shared 80 weighted-unit daily ceiling and small per-provider limits. This is a local safety cap, **not** a statement of vendor allowance. Previous user authorization also limits live tests to 100 requests per provider.
+Set `APP_PROVIDER_QUOTAS_JSON` to your real account limits and a smaller test budget. Multiple Open-Meteo products must share one quota `group` and identical unit/window settings; history and marine need reviewed weighted costs. The private test profile uses a shared 80 weighted-unit daily ceiling and small per-provider limits. This is a local safety cap, **not** a statement of vendor allowance.
 
 ## Start and check
 

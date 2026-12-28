@@ -1,32 +1,25 @@
 #!/usr/bin/env bash
-# Universal API Platform — cURL Integration Examples
+# Universal Weather API: cURL examples.
+# Requests 1 to 3 work with the keyless demo: go run ./cmd/gateway --demo
+# Copy the key it prints into UWA_API_KEY.
 
 set -euo pipefail
 
-BASE_URL="${UAP_BASE_URL:-http://localhost:8080}"
-: "${UAP_API_KEY:?Set UAP_API_KEY to a provisioned client key}"
-API_KEY="$UAP_API_KEY"
+BASE_URL="${UWA_BASE_URL:-http://127.0.0.1:8080}"
+: "${UWA_API_KEY:?Set UWA_API_KEY to a gateway client key}"
+TODAY="$(date -u +%F)"
 
-echo "=== 1. Health Probe ==="
-curl -s -i "${BASE_URL}/health"
-echo -e "\n"
+request() {
+  echo "=== $1 ==="
+  curl -sS -H "X-API-Key: ${UWA_API_KEY}" "${BASE_URL}$2"
+  echo
+}
 
-echo "=== 2. Current Weather (London) ==="
-curl -s -i -H "X-API-Key: ${API_KEY}" \
-  -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" \
-  "${BASE_URL}/v1/weather?location=London"
-echo -e "\n"
+request "1. Forecast (New York)" "/v1/forecast?lat=40.7128&lon=-74.0060&points=3"
+request "2. Forecast and sun times in one request" "/v1/datasets?datasets=forecast,astronomy&lat=40.7128&lon=-74.0060&forecast.points=3&astronomy.date=${TODAY}"
+request "3. Place search (Paris, France)" "/v1/geocode?q=Paris,+France&limit=1"
 
-echo "=== 3. Forward Geocoding (Paris, France) ==="
-curl -s -i -H "Authorization: Bearer ${API_KEY}" \
-  "${BASE_URL}/v1/geocode?q=Paris,+France&limit=1"
-echo -e "\n"
-
-echo "=== 4. Reverse Geocoding (Coordinates) ==="
-curl -s -i -H "X-API-Key: ${API_KEY}" \
-  "${BASE_URL}/v1/geocode?lat=48.85837&lon=2.29448"
-echo -e "\n"
-
-echo "=== 5. Scrape Prometheus Metrics ==="
-curl -s "${BASE_URL}/metrics" | head -n 25
-echo -e "\n"
+# These need a provider key: OpenWeather or WeatherAPI for current weather,
+# LocationIQ or Geoapify for coordinates to place name.
+request "4. Current weather (New York)" "/v1/weather?lat=40.7128&lon=-74.0060"
+request "5. Coordinates to place name" "/v1/geocode?lat=48.85837&lon=2.29448"

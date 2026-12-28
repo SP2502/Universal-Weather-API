@@ -9,8 +9,8 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /gateway ./cmd/gateway && \
     CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /uapctl ./cmd/uapctl
 
-# Run stage
-FROM alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+# Shared run stage
+FROM alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a AS runtime
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 USER appuser
@@ -21,3 +21,12 @@ COPY --from=builder /uapctl /usr/local/bin/uapctl
 
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/gateway"]
+
+# Local noncommercial evaluation only: docker build --target demo
+# Containers must listen on 0.0.0.0 to be published; publish on 127.0.0.1.
+FROM runtime AS demo
+ENV APP_BIND_HOST=0.0.0.0
+ENTRYPOINT ["/usr/local/bin/gateway", "--demo"]
+
+# Default image. Keep this stage last so a plain build is never the demo.
+FROM runtime AS release

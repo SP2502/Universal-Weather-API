@@ -54,6 +54,8 @@ func run(args []string) error {
 	envFile := fs.String("env-file", "", "Optional KEY=value config file; process env has priority")
 	checkConfig := fs.Bool("check-config", false, "Validate configuration and exit without connecting")
 	service := fs.Bool("service", false, "Run under Windows Service Control Manager")
+	demoMode := fs.Bool("demo", false, "Run a local noncommercial evaluation gateway with keyless sources and a random client key")
+	demoOutage := fs.String("demo-outage", "", "With --demo, simulate an outage of this forecast source")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("invalid arguments: %w", err)
 	}
@@ -62,6 +64,19 @@ func run(args []string) error {
 	}
 	if *envFile != "" {
 		if err := platformenv.LoadFile(*envFile); err != nil {
+			return err
+		}
+	}
+	if *demoOutage != "" && !*demoMode {
+		return errors.New("--demo-outage requires --demo")
+	}
+	var demo *demoSession
+	if *demoMode {
+		if *service {
+			return errors.New("--demo cannot run as a service")
+		}
+		var err error
+		if demo, err = newDemoSession(*demoOutage, os.Stdout); err != nil {
 			return err
 		}
 	}
@@ -152,10 +167,17 @@ func run(args []string) error {
 	if *service {
 		return platformsvc.RunService(windowsServiceName, runGateway)
 	}
-	return platformsvc.RunConsole(runGateway)
+	return platformsvc.RunConsole(func(ctx context.Context, ready func()) error {
+		return runGatewayWith(ctx, ready, demo)
+	})
 }
 
 func runGateway(ctx context.Context, ready func()) error {
+	return runGatewayWith(ctx, ready, nil)
+}
+
+// runGatewayWith starts the gateway. A nil demo is every ordinary deployment.
+func runGatewayWith(ctx context.Context, ready func(), demo *demoSession) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -231,12 +253,23 @@ func runGateway(ctx context.Context, ready func()) error {
 		})
 	}
 
+	if demo != nil {
+		if err := demo.seedKey(ctx, store); err != nil {
+			return errors.New("unable to store the demo client key")
+		}
+	}
+
 	// 3. Register only providers with their required credentials configured.
 	required, err := requiredCapabilities(os.Getenv("APP_REQUIRED_CAPABILITIES"))
 	if err != nil {
 		return err
 	}
 	registry, weatherCount := registerConfiguredProviders(secretStore, logger)
+	if demo != nil {
+		if err := demo.prepareRegistry(registry); err != nil {
+			return err
+		}
+	}
 	if (cfg.Environment == "production" || cfg.Environment == "staging") && requires(required, "weather") && weatherCount == 0 {
 		logger.Error("No configured weather provider; refusing to start in production/staging")
 		return errors.New("no configured weather provider")
@@ -278,6 +311,9 @@ func runGateway(ctx context.Context, ready func()) error {
 	decisionEngine := decision.NewDecisionEngine(registry, registry.HealthEvaluator())
 	decisionEngine.SetLeanRanking(profile == leanV1)
 	policies, err := configuredPolicies()
+	if demo != nil {
+		policies, err = demo.policies()
+	}
 	if err != nil {
 		return err
 	}
@@ -471,6 +507,9 @@ func runGateway(ctx context.Context, ready func()) error {
 	go func() { errChan <- httpServer.Serve(listener) }()
 	logger.Info("Gateway listening", "address", cfg.ListenAddress())
 	ready()
+	if demo != nil {
+		demo.announce(cfg)
+	}
 
 	select {
 	case serveErr := <-errChan:

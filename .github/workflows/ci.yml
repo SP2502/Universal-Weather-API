@@ -53,6 +53,14 @@ jobs:
           done
       - name: Build release container image
         run: docker build -f deployments/docker/Dockerfile -t uwa-ci:${{ github.sha }} .
+      - name: Check the one-command demo image
+        run: |
+          docker build --target demo -f deployments/docker/Dockerfile -t uwa-demo-ci .
+          docker run -d --name uwa-demo -p 127.0.0.1:18080:8080 uwa-demo-ci
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:18080/readiness
+          docker logs uwa-demo 2>&1 | grep -q 'X-API-Key: uwa_demo_'
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18080/v1/forecast?lat=40.7&lon=-74')" = 401
+          docker rm -f uwa-demo
       - name: Scan release container image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
