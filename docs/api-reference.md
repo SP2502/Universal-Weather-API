@@ -1,6 +1,6 @@
-# UWA API Reference — Lean v1 Release Candidate
+# API reference
 
-**Status:** Locally validated source candidate; [release status](release-status.md) lists the exercised tests and remaining public-deployment gates. The presence of a route does **not** mean that an upstream provider is automatically enabled.
+This page covers the default `lean_v1` release profile. [Release status](release-status.md) lists what was tested. A route being present does **not** mean a provider is turned on for it. To try these requests without a provider key, start the [one-command demo](quickstart.md#one-command-demo).
 
 The authoritative machine-readable **lean-v1** contract is [openapi.yaml](openapi.yaml). The separate [experimental API specification](openapi.experimental.yaml) describes deferred routes available only through `APP_RELEASE_PROFILE=full_experimental` in development/test. Deferred products are not part of the initial release.
 
@@ -12,8 +12,8 @@ Protected routes require a provisioned gateway client key with the appropriate `
 
 | Method | Route | Required scope | Availability |
 |---|---|---|---|
-| GET | `/v1/weather` | `weather:read` | Lean v1; requires eligible current-weather provider |
 | GET | `/v1/datasets` | Scope for each requested dataset | Lean v1; combines independent product results |
+| GET | `/v1/weather` | `weather:read` | Lean v1; requires eligible current-weather provider |
 | GET | `/v1/forecast` | `forecast:read` | Lean v1; requires eligible forecast provider |
 | GET | `/v1/forecast/daily` | `forecast:read` | Lean v1; summaries derived from available samples |
 | GET | `/v1/geocode` | `geocode:read` | Lean v1; depends on an eligible geocoder |
@@ -23,6 +23,48 @@ Protected routes require a provisioned gateway client key with the appropriate `
 | GET | `/liveness` | None | Process liveness |
 
 `/metrics` is **not public by default**. It is disabled unless explicitly enabled with `APP_METRICS_MODE=loopback`, bound to loopback, and protected using a bearer token (`APP_METRICS_TOKEN`). The metrics endpoint is documented in the experimental/operational specification, not the public lean-v1 contract.
+
+## Several kinds of data in one request
+
+`/v1/datasets` takes one place and up to eight dataset names. Each dataset finds its own provider, with its own backups, budget, and cache.
+
+```http
+GET /v1/datasets?datasets=weather,forecast,astronomy&lat=40.7128&lon=-74.0060&forecast.points=3&astronomy.date=2026-12-28
+X-API-Key: <provisioned-client-key>
+```
+
+| Part | How it works |
+| --- | --- |
+| `datasets` | Comma-separated: `weather`, `forecast`, `forecast-daily`, `geocode`, `astronomy`. The experimental profile adds `air-quality`, `history`, `marine`, and `alerts`. |
+| Place | Either `lat` and `lon`, or one place name in `location` or `q`. Some datasets accept only coordinates, so coordinates are the safest choice. |
+| Options | Put the dataset name first, as in `forecast.points=3`, `forecast-daily.days=3`, `geocode.limit=1`, or `astronomy.date=2026-12-28`. |
+
+**Shape of the response.** Each part has its own `data` and `meta`, exactly as its own route would return them. This shortened example shows a partial result:
+
+```json
+{
+  "data": {
+    "astronomy": {
+      "data": {"schema_version": "astronomy.v1", "date": "2026-12-28", "sunrise": "2026-12-28T07:19:17-05:00", "sunset": "2026-12-28T16:36:07-05:00"},
+      "meta": {"provider": "sunrise_sunset", "cached": false, "fallback": false}
+    }
+  },
+  "errors": {
+    "forecast": {
+      "status": 502,
+      "error": {"code": "FORECAST_UPSTREAM_FAILED", "message": "All eligible forecast providers failed", "status": 502, "retryable": true}
+    }
+  },
+  "meta": {"request_id": "b45a968118dd951b19784db6e432b669", "timestamp": "2026-12-28T14:08:25Z", "partial": true}
+}
+```
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Every dataset arrived. |
+| `207` | Some arrived. Read `errors` for the others. |
+| `403` | The key lacks a scope for at least one dataset. Nothing was fetched. |
+| `503` | None arrived. |
 
 ## Current weather
 
@@ -69,7 +111,7 @@ GET /v1/forecast/daily?lat=21.25&lon=81.63
 X-API-Key: <provisioned-client-key>
 ```
 
-Daily summaries aggregate available forecast samples by UTC date; reported minimum/maximum are **sampled values**, not certified daily extremes.
+Use `days` to ask for 1–7 UTC dates; the default is 7. Daily summaries aggregate available forecast samples by UTC date; reported minimum/maximum are **sampled values**, not certified daily extremes.
 
 ## Geocoding
 
@@ -83,15 +125,22 @@ For reverse geocoding, supply supported `lat` and `lon` parameters. Returned res
 ## Astronomy
 
 ```http
-GET /v1/astronomy?lat=21.25&lon=81.63
+GET /v1/astronomy?lat=21.25&lon=81.63&date=2026-12-28
 X-API-Key: <provisioned-client-key>
 ```
 
-This is an optional calculated-data product. Specific events may be null or unavailable, including for polar locations, and should not be fabricated.
+`date` is required, as `YYYY-MM-DD`. This is an optional calculated-data product. Specific events may be null or unavailable, including for polar locations, and should not be fabricated.
+
+## Options shared by data routes
+
+| Option | Use |
+| --- | --- |
+| `provider` | Use only this source, for example `provider=open_meteo_forecast`. This turns fallback off for the request. |
+| `policy` | `AVAILABILITY_FIRST` (default), `LATENCY_FIRST`, `COST_FIRST`, or `PRIORITY_FIRST`. The `lean_v1` profile accepts these but always orders by fixed priority and measured health. |
 
 ## Errors, attribution, and deployment
 
-Protected endpoints can return authentication/authorization failures, invalid requests, quota rejections, unavailable providers, invalid upstream data, and timeouts. Consult the [OpenAPI specification](openapi.yaml) for each documented error response. Successful replies preserve provenance, provider attribution and fallback/cache metadata as applicable.
+The [error guide](error-handling.md) lists every code and when to retry. Protected endpoints can return authentication/authorization failures, invalid requests, quota rejections, unavailable providers, invalid upstream data, and timeouts. Consult the [OpenAPI specification](openapi.yaml) for each documented error response. Successful replies preserve provenance, provider attribution and fallback/cache metadata as applicable.
 
 For production, configure genuine PostgreSQL, shared Redis, explicit provider budgets and operator-approved policy/credentials. Use `gateway --check-config` for **offline** validation. Use `uapctl doctor --json` for offline diagnostics; neither command contacts live upstream services or certifies the installation.
 

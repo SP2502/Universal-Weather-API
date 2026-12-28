@@ -7,11 +7,28 @@ UWA uses **configured, eligible** upstream sources. A client request does not au
 | OpenWeather | Current weather | `OPENWEATHER_API_KEY` |
 | WeatherAPI | Current weather | `WEATHERAPI_API_KEY` |
 | LocationIQ | Forward and reverse geocoding | `LOCATIONIQ_API_KEY` |
-| MET Norway, Open-Meteo Forecast, US NWS, Bright Sky | Forecast, subject to coverage and policy | Separate forecast configuration and eligibility |
-| Geoapify | Optional geocoding | Explicit policy and credential |
+| MET Norway, Open-Meteo Forecast | Forecast, subject to policy | Separate forecast configuration and eligibility |
+| Sunrise-Sunset | Sun and moon times | `APP_ENABLE_SUNRISE_SUNSET=true` and policy |
+| Geoapify, Open-Meteo Geocoding | Optional geocoding | Explicit policy, plus a credential for Geoapify or noncommercial use for Open-Meteo |
+| US NWS, Bright Sky | None: experimental forecast sources, development/test only | `full_experimental` profile, reviewed coverage, and a contact User-Agent for US NWS |
 | Public Nominatim | Experimental development/test only | Disabled by default; not a general-purpose hosted gateway backend |
 
 Other adapters and deferred products may appear in the source or [experimental specification](openapi.experimental.yaml). They are not promises of lean v1 availability.
+
+## Built-in order
+
+Among the sources that are turned on and allowed for a request, UWA tries them in this order. Measured health can change it. The order is not a claim about accuracy.
+
+| Kind of data | Order | Coverage notes |
+| --- | --- | --- |
+| Current weather | OpenWeather → WeatherAPI | Global |
+| Forecast | MET Norway → Open-Meteo → US NWS → Bright Sky | US NWS: United States only. Bright Sky: Germany only. Both are experimental. |
+| Place search | LocationIQ → Geoapify → Open-Meteo Geocoding | Open-Meteo does not support coordinates to place name |
+| Sun and moon times | Sunrise-Sunset | No backup yet |
+| Air quality, history, marine | Open-Meteo | Experimental; no backup yet |
+| Alerts | US NWS alerts | Experimental; United States only |
+
+The [one-command demo](quickstart.md#one-command-demo) shows this working without a provider key.
 
 ## Local live coverage (19 November 2026)
 

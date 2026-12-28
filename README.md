@@ -2,11 +2,13 @@
 
 [![CI](https://github.com/SP2502/Universal-Weather-API/actions/workflows/ci.yml/badge.svg)](https://github.com/SP2502/Universal-Weather-API/actions/workflows/ci.yml)
 
-**A self-hosted Go API for weather and location data.** Connect your own upstream provider accounts, then give your clients one consistent, versioned API. UWA selects eligible providers using explicit rules, validates their responses, and can fall back to another configured source. It uses no LLM or hosted UWA account.
+**One weather API in front of many providers.** Ask for a place and the kinds of data you need. UWA picks a provider for each one, switches to a backup if it fails, and returns the same JSON format every time.
 
-[Project website](https://universalweather.vercel.app/) · [Quickstart](docs/quickstart.md) · [Provider coverage](docs/provider-guide.md) · [API reference](docs/api-reference.md) · [Contribute](CONTRIBUTING.md)
+It is a gateway you host yourself, written in Go and MIT licensed. There is no UWA account, and no AI in the routing.
 
-> **Release status:** This public source preview passed local tests with real PostgreSQL, Redis, selected live providers, native Windows and Ubuntu services, Docker, and local HTTPS. Production deployment checks remain. [See exactly what passed and what is left](docs/release-status.md).
+[Website](https://universalweather.vercel.app/) · [Quickstart](docs/quickstart.md) · [API reference](docs/api-reference.md) · [Providers](docs/provider-guide.md) · [Contribute](CONTRIBUTING.md)
+
+> **Release status:** public source preview, tested locally with real databases and live providers. Public production checks are still pending. [See what passed and what is left](docs/release-status.md).
 
 ## Try it in one command
 
@@ -16,94 +18,135 @@ You need Docker. You do not need Go, a clone, a sign-up, or a provider key. The 
 docker run --rm -p 127.0.0.1:8080:8080 "$(docker build -q --target demo -f deployments/docker/Dockerfile https://github.com/SP2502/Universal-Weather-API.git)"
 ```
 
-The first run builds the image quietly, so give it a minute or two. It then prints requests you can paste into another terminal, with a random client key already filled in. For example, a forecast and sun times for New York in **one request**:
+The first run builds quietly, so give it a minute or two. It then prints `curl` commands to paste into another terminal, with a random client key already filled in.
 
-```text
-curl -H "X-API-Key: <printed key>" "http://127.0.0.1:8080/v1/datasets?datasets=forecast,astronomy&lat=40.7128&lon=-74.0060&forecast.points=3&astronomy.date=<today>"
+**Watch it fail over.** Add `--demo-outage open_meteo_forecast` to the end of the command. That source now fails on purpose, and another one answers the Berlin request. This is a real response, shortened to one point:
+
+```json
+{
+  "data": {
+    "schema_version": "forecast.v1",
+    "data_kind": "model_forecast",
+    "location": {"latitude": 52.52, "longitude": 13.405},
+    "points": [
+      {
+        "valid_at": "2026-12-28T14:00:00Z",
+        "temperature": {"value": 8.5, "unit": "celsius"},
+        "condition": "cloudy",
+        "source_condition": "cloudy"
+      }
+    ]
+  },
+  "meta": {
+    "request_id": "73dff4ac4ec87b999225856e5d9539db",
+    "timestamp": "2026-12-28T14:08:26.587564773Z",
+    "provider": "bright_sky",
+    "cached": false,
+    "fallback": true,
+    "attribution": [
+      {
+        "provider": "bright_sky",
+        "text": "Data from Deutscher Wetterdienst (DWD) via Bright Sky",
+        "url": "https://brightsky.dev/"
+      }
+    ]
+  }
+}
 ```
 
-**Watch it fail over.** Add `--demo-outage open_meteo_forecast` to the end of the command. That source now fails on purpose, and the printed Berlin request is answered by Bright Sky instead: same JSON format, with `"fallback":true`.
+Your app reads the same fields whichever source answers. `meta` says who answered and whether it was a backup.
 
 Have Go and a clone? Run `go run ./cmd/gateway --demo`. The demo is for local, noncommercial evaluation. [What it turns on, and its limits](docs/quickstart.md#one-command-demo).
 
-## What it serves
+## Why it exists
 
-| Endpoint | Data | Required client scope |
-| --- | --- | --- |
-| `GET /v1/weather` | Current weather observation | `weather:read` |
-| `GET /v1/forecast` | Available forecast samples | `forecast:read` |
-| `GET /v1/forecast/daily` | Daily summaries of available samples | `forecast:read` |
-| `GET /v1/geocode` | Forward or reverse geocoding | `geocode:read` |
-| `GET /v1/astronomy` | Optional astronomy data | `astronomy:read` |
-| `GET /v1/datasets` | Several datasets in one request | Scope for each requested dataset |
-
-`/health`, `/liveness`, and `/readiness` are public probes. Metrics require an explicit loopback-only setting and bearer token. The [lean v1 OpenAPI specification](docs/openapi.yaml) defines the public contract. Air quality, history, marine, alerts, and other experimental routes are outside the lean v1 release profile.
-
-**Availability depends on your configuration.** OpenWeather and WeatherAPI adapters provide current weather; LocationIQ provides geocoding. Forecasts need a separately enabled and eligible forecast provider. An API key by itself does not enable a provider: its policy, region, credentials, budget, and permitted use must also be configured. UWA does not promise that its highest-ranked source is meteorologically the most accurate.
-
-## Bring your own providers
-
-| Data | Available adapters |
+| Using weather providers directly | With UWA |
 | --- | --- |
-| Current weather | OpenWeather, WeatherAPI |
-| Forecast | Open-Meteo, MET Norway, Bright Sky (Germany), US NWS (US) |
-| Location search | LocationIQ, Geoapify, Open-Meteo geocoding |
-| Air quality, history, marine | Open-Meteo experimental adapters |
-| Astronomy and alerts | Sunrise-Sunset; US NWS alerts (US, experimental) |
+| A good source in one country may not cover another. | **Routing.** Each request goes only to sources that cover the place and offer that kind of data. |
+| A provider goes down, or your quota runs out, and your app breaks. | **Fallback.** UWA tries the next eligible source within the same request. |
+| Every provider has its own fields, units, and error messages. | **Normalization.** One versioned JSON format for each kind of data, and one error format. |
+| Changing provider means changing your app. | You change the gateway's settings. Your app stays the same. |
 
-These adapters passed bounded local live checks in the [noncommercial test profile](docs/provider-guide.md#local-live-coverage-19-november-2026). Some are outside the lean v1 release profile. Each source needs its own approved policy, usage budget, and any required key or contact. The hosted Open-Meteo free API is for noncommercial use; provider data rights are separate from this repository's MIT license.
+```mermaid
+flowchart LR
+    A[Your app] -->|place + kinds of data| B[UWA gateway]
+    B --> C{Who covers this place<br/>and this kind of data?}
+    C -->|first choice| D[Provider X]
+    C -.->|if X fails| E[Provider Y]
+    D --> F[Check and convert]
+    E --> F
+    F -->|one JSON format| A
+```
 
-## Run it with your own providers
+## Several kinds of data in one request
 
-Use Go **1.27.4 or a newer supported security-patched release**. The Go 1.22 line in `go.mod` is the language compatibility floor. These examples use loopback development with in-memory stores; they do not set up a production server.
+`GET /v1/datasets` takes one place and a list of what you need:
 
-1. Create a unique development client key in your current shell. Set an upstream key you are entitled to use and review the corresponding provider policy. Never commit either key.
+```text
+GET /v1/datasets?datasets=weather,forecast,astronomy&lat=40.7128&lon=-74.0060&forecast.points=3&astronomy.date=2026-12-28
+```
 
-   **PowerShell**
+Each kind finds its own provider and has its own backups. If one part fails, the others still arrive with status `207`, and the failed part explains why. See the [response format](docs/api-reference.md#several-kinds-of-data-in-one-request).
 
-   ```powershell
-   $env:APP_DEV_CLIENT_KEY = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-   $env:OPENWEATHER_API_KEY = '<your OpenWeather key>'
-   go run ./cmd/gateway --check-config
-   go run ./cmd/gateway
-   ```
+## The provider depends on the place and the data
 
-   **Bash / Ubuntu**
+This is the built-in order when every listed source is turned on. You decide which ones are.
 
-   ```bash
-   export APP_DEV_CLIENT_KEY="$(openssl rand -hex 32)"
-   export OPENWEATHER_API_KEY='<your OpenWeather key>'
-   go run ./cmd/gateway --check-config
-   go run ./cmd/gateway
-   ```
+| Kind of data | New York | Berlin | Elsewhere |
+| --- | --- | --- | --- |
+| Current weather | OpenWeather → WeatherAPI | OpenWeather → WeatherAPI | OpenWeather → WeatherAPI |
+| Forecast | MET Norway → Open-Meteo → US NWS* | MET Norway → Open-Meteo → Bright Sky* | MET Norway → Open-Meteo |
+| Place search | LocationIQ → Geoapify → Open-Meteo | LocationIQ → Geoapify → Open-Meteo | LocationIQ → Geoapify → Open-Meteo |
+| Sun and moon times | Sunrise-Sunset | Sunrise-Sunset | Sunrise-Sunset |
+| Air quality*, history*, marine* | Open-Meteo | Open-Meteo | Open-Meteo |
+| Weather alerts* | US NWS | None yet | None yet |
 
-2. In another terminal, check `http://127.0.0.1:8080/liveness`. For a weather request, send `X-API-Key` with the **same** development client key from step 1:
+\* Experimental: development and test only, not in the default release profile.
 
-   ```text
-   GET http://127.0.0.1:8080/v1/weather?lat=51.5074&lon=-0.1278
-   X-API-Key: <your development client key>
-   ```
+- The order is a fixed priority adjusted by measured health. It is not a claim about which source is more accurate.
+- Kinds of data with one source have no backup yet. [Adding a provider](CONTRIBUTING.md#add-a-provider) is a great way to contribute.
+- Current weather and forecasts carry temperature, humidity, and conditions. Wind is not included yet.
+- You can write your own rules, such as "do not use this provider in this area", in a [policy file](docs/provider-guide.md#configure-a-provider).
 
-The development key is accepted only with development mode, loopback binding, and memory persistence. No client key is created outside `--demo`. See the [full quickstart](docs/quickstart.md) for shell-specific requests and the [provider guide](docs/provider-guide.md) for policy and budgets.
+## Endpoints
 
-## How it works
+| Endpoint | What you get | Client key scope |
+| --- | --- | --- |
+| `GET /v1/datasets` | Several kinds of data in one request | The scope of each one |
+| `GET /v1/weather` | Current weather | `weather:read` |
+| `GET /v1/forecast` | Forecast points | `forecast:read` |
+| `GET /v1/forecast/daily` | Daily low and high from those points | `forecast:read` |
+| `GET /v1/geocode` | Place name to coordinates, or the reverse | `geocode:read` |
+| `GET /v1/astronomy` | Sun and moon times | `astronomy:read` |
 
-1. The gateway checks the client key, scope, and request. Coordinates are accepted directly; strict place-name resolution is an optional setting.
-2. It filters configured sources by product, coverage, policy, credentials, quota, and operational health.
-3. It makes bounded upstream attempts, rejects invalid or stale data, and tries another eligible source when the failure allows it.
-4. It returns canonical JSON with a schema version plus provider, attribution, cache, and fallback metadata where applicable.
+`/health`, `/liveness`, and `/readiness` need no key. The [OpenAPI file](docs/openapi.yaml) is the public contract. Air quality, history, marine, and alerts are in the [experimental OpenAPI file](docs/openapi.experimental.yaml).
 
-Client applications must display required provider attribution. Provider data rights and billing terms are separate from this repository's MIT license.
+## Use your own providers
 
-## Run and deploy
+With Go 1.27.4 or newer, from a clone, in Bash:
 
-Local development defaults to `127.0.0.1:8080` with memory database and cache. Staging and production require PostgreSQL, Redis for shared admission and quotas, provisioned scoped client keys, explicit provider budgets, reviewed provider policy, protected secrets, and HTTPS at a reverse proxy. Run `gateway --check-config` before startup; it validates configuration offline and is not a live provider check.
+```bash
+export APP_DEV_CLIENT_KEY="$(openssl rand -hex 32)"
+export OPENWEATHER_API_KEY='<your OpenWeather key>'
+go run ./cmd/gateway
+```
 
-- [Configuration](docs/configuration.md) · [Authentication and key provisioning](docs/authentication.md) · [API reference](docs/api-reference.md)
-- [Windows, Ubuntu, and Docker operation](docs/CROSS_PLATFORM_SERVERS.md) · [Architecture](ARCHITECTURE.md)
-- [Release status](docs/release-status.md) · [Security policy](SECURITY.md) · [Release security baseline](docs/RELEASE_SECURITY_BASELINE.md)
-- [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+In another terminal, send the same client key:
+
+```bash
+curl -H "X-API-Key: <your APP_DEV_CLIENT_KEY>" "http://127.0.0.1:8080/v1/weather?lat=40.7128&lon=-74.0060"
+```
+
+The [quickstart](docs/quickstart.md#run-with-your-own-providers) has the PowerShell version. The [provider guide](docs/provider-guide.md) covers keys, rules, and budgets. Most sources need more than a key: UWA also checks that you allowed them, that they cover the place, and that your budget has room.
+
+## Run it on a server
+
+Staging and production need PostgreSQL, Redis, client keys with limited scopes, a budget for every provider, a reviewed provider policy, and HTTPS in front. The gateway refuses to start there without the essentials. Run `gateway --check-config` first: it checks your settings offline.
+
+- **Set up:** [Configuration](docs/configuration.md) · [Client keys](docs/authentication.md) · [Windows, Linux, and Docker](docs/CROSS_PLATFORM_SERVERS.md)
+- **Use:** [API reference](docs/api-reference.md) · [Errors and retries](docs/error-handling.md) · [Client examples](examples/)
+- **Understand:** [Architecture](ARCHITECTURE.md) · [Security policy](SECURITY.md) · [Release security baseline](docs/RELEASE_SECURITY_BASELINE.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
-The source code is [MIT licensed](LICENSE). The maintainer has confirmed ownership and permission to publish it. Upstream weather/location data and third-party dependencies have their own terms.
+The code is [MIT licensed](LICENSE). Weather data is not covered by that license. Each provider has its own terms, and your app must show the attribution returned in `meta.attribution`. Hosted Open-Meteo's free service is for noncommercial use only. See [third-party notices](THIRD_PARTY_NOTICES.md).

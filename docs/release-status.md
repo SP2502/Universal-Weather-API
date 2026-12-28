@@ -13,6 +13,13 @@
 - Docker image scanning found no high or critical findings in the scanned release image. A 10,000-request fixture-backed soak completed on a healthy host without request errors.
 - A phone on the local network reached the gateway through a temporary local Caddy HTTPS endpoint. This did not test a public-domain certificate or renewal.
 
+## One-command demo (28 December 2026)
+
+- The demo image built from the public Git address and passed its start-up, readiness, and missing-key checks on Linux.
+- With an unchanged gateway build on Linux, every request the demo prints was answered by live services: the New York forecast by Open-Meteo, sun and moon times by Sunrise-Sunset, and the Berlin forecast by Bright Sky during a simulated Open-Meteo outage.
+- One earlier attempt met a real limit: Open-Meteo refused the test network because its free daily allowance was used up. The Berlin request fell back to Bright Sky as intended; New York had no second source and returned an error.
+- **Not verified live in this run:** air quality, history, marine, and geocoding in the demo, and live calls from inside the container. The same data types passed live checks in November, listed above.
+
 Detailed logs and the full repair history are retained by the maintainer outside the public source tree.
 
 ## Remaining before a public production launch
