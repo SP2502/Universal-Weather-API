@@ -2,6 +2,16 @@
 
 UWA reads environment variables or a `gateway --env-file` file. Process environment values take precedence. Use `gateway --check-config` for offline validation; it does not connect to providers or databases. Keep credential files out of Git.
 
+## Command-line options
+
+| Option | Use |
+| --- | --- |
+| `--env-file FILE` | Read `KEY=value` settings from a file. |
+| `--check-config` | Validate settings offline and exit. |
+| `--service` | Run under Windows Service Control Manager. |
+| `--demo` | Local noncommercial evaluation with keyless sources, small built-in budgets, and a random client key. Refuses conflicting settings. See the [quickstart](quickstart.md#one-command-demo). |
+| `--demo-outage SOURCE` | With `--demo`, make one forecast source fail on purpose to show fallback. |
+
 ## Core settings
 
 | Variable | Local default | Use |

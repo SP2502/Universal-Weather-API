@@ -8,6 +8,24 @@
 
 > **Release status:** This public source preview passed local tests with real PostgreSQL, Redis, selected live providers, native Windows and Ubuntu services, Docker, and local HTTPS. Production deployment checks remain. [See exactly what passed and what is left](docs/release-status.md).
 
+## Try it in one command
+
+You need Docker. You do not need Go, a clone, a sign-up, or a provider key. The same line works in Bash and PowerShell:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 "$(docker build -q --target demo -f deployments/docker/Dockerfile https://github.com/SP2502/Universal-Weather-API.git)"
+```
+
+The first run builds the image quietly, so give it a minute or two. It then prints requests you can paste into another terminal, with a random client key already filled in. For example, a forecast and sun times for New York in **one request**:
+
+```text
+curl -H "X-API-Key: <printed key>" "http://127.0.0.1:8080/v1/datasets?datasets=forecast,astronomy&lat=40.7128&lon=-74.0060&forecast.points=3&astronomy.date=<today>"
+```
+
+**Watch it fail over.** Add `--demo-outage open_meteo_forecast` to the end of the command. That source now fails on purpose, and the printed Berlin request is answered by Bright Sky instead: same JSON format, with `"fallback":true`.
+
+Have Go and a clone? Run `go run ./cmd/gateway --demo`. The demo is for local, noncommercial evaluation. [What it turns on, and its limits](docs/quickstart.md#one-command-demo).
+
 ## What it serves
 
 | Endpoint | Data | Required client scope |
@@ -35,7 +53,7 @@
 
 These adapters passed bounded local live checks in the [noncommercial test profile](docs/provider-guide.md#local-live-coverage-19-november-2026). Some are outside the lean v1 release profile. Each source needs its own approved policy, usage budget, and any required key or contact. The hosted Open-Meteo free API is for noncommercial use; provider data rights are separate from this repository's MIT license.
 
-## Try it locally
+## Run it with your own providers
 
 Use Go **1.27.4 or a newer supported security-patched release**. The Go 1.22 line in `go.mod` is the language compatibility floor. These examples use loopback development with in-memory stores; they do not set up a production server.
 
@@ -66,7 +84,7 @@ Use Go **1.27.4 or a newer supported security-patched release**. The Go 1.22 lin
    X-API-Key: <your development client key>
    ```
 
-The development key is accepted only with development mode, loopback binding, and memory persistence. No client key is created by default. See the [full quickstart](docs/quickstart.md) for shell-specific requests and the [provider guide](docs/provider-guide.md) for policy and budgets.
+The development key is accepted only with development mode, loopback binding, and memory persistence. No client key is created outside `--demo`. See the [full quickstart](docs/quickstart.md) for shell-specific requests and the [provider guide](docs/provider-guide.md) for policy and budgets.
 
 ## How it works
 

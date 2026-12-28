@@ -2,6 +2,11 @@
 
 This project is a public source preview. Production deployment acceptance is still pending; historical development notes remain available in Git history.
 
+## Unreleased
+
+- `gateway --demo` and a `demo` Docker target start a local noncommercial evaluation gateway with one command. It needs no sign-up or provider key and prints requests that are ready to paste. The default image and all other startup rules are unchanged.
+- `--demo-outage` makes one forecast source fail on purpose, to show fallback to a second source.
+
 ## v0.1.0-preview.1 — 19 November 2026
 
 - Self-hosted Go gateway with a lean v1 API for current weather, forecasts, geocoding, astronomy, and combined datasets.

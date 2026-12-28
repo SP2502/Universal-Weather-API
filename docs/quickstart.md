@@ -1,5 +1,38 @@
 # Local quickstart
 
+## One-command demo
+
+With Docker, in Bash or PowerShell:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 "$(docker build -q --target demo -f deployments/docker/Dockerfile https://github.com/SP2502/Universal-Weather-API.git)"
+```
+
+Or, from a clone with Go installed:
+
+```bash
+go run ./cmd/gateway --demo
+```
+
+Paste a printed request into a second terminal. In older Windows PowerShell, type `curl.exe` instead of `curl`. If port 8080 is busy, change the first `8080` in the Docker command and use that port in the printed requests; with Go, set `APP_PORT`.
+
+| The demo | Details |
+| --- | --- |
+| Data | Forecast, air quality, history, marine, and geocoding from Open-Meteo; sun and moon times from Sunrise-Sunset; Bright Sky as a second forecast source for an area inside Germany that includes Berlin. |
+| Current weather | Off unless you pass `OPENWEATHER_API_KEY` or `WEATHERAPI_API_KEY`. |
+| MET Norway | Off unless you set `APP_MET_NORWAY_USER_AGENT` to your own app name and contact, which its terms require. It then becomes the first forecast source, with Open-Meteo as fallback everywhere. |
+| Client key | Random at every start, read-only, and valid until the demo stops or 24 hours pass. |
+| Limits | At most 30 calls a minute and 300 a day to each upstream service, counted in memory. These are local caps, not vendor allowances. |
+| Storage | Memory only. Nothing is kept after it stops. |
+
+`--demo-outage SOURCE` makes one forecast source fail on purpose, without contacting it, so you can see fallback. Use `open_meteo_forecast` with the printed Berlin request.
+
+The demo uses the `full_experimental` profile and declares noncommercial use, because Open-Meteo's free hosted service is noncommercial only. Show the attribution returned in each response. The demo refuses to start with staging, production, PostgreSQL, Redis, a custom provider policy, or a custom budget. Keep the port published on `127.0.0.1`. For anything beyond evaluation, use the steps below.
+
+The gateway connects to providers directly and does not use `HTTP_PROXY` or `HTTPS_PROXY`, so the demo needs a network that allows direct HTTPS.
+
+## Run with your own providers
+
 These steps start a loopback development gateway with memory stores. A real weather response requires an approved upstream account and provider policy. See the [README](../README.md) for product scope and release status.
 
 ## Prerequisites
