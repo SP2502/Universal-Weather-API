@@ -29,6 +29,8 @@ Paste a printed request into a second terminal. In older Windows PowerShell, typ
 
 The demo uses the `full_experimental` profile and declares noncommercial use, because Open-Meteo's free hosted service is noncommercial only. Show the attribution returned in each response. The demo refuses to start with staging, production, PostgreSQL, Redis, a custom provider policy, or a custom budget. Keep the port published on `127.0.0.1`. For anything beyond evaluation, use the steps below.
 
+**If the New York forecast returns `FORECAST_UPSTREAM_FAILED`:** Open-Meteo limits free use per network address, so a shared office, VPN, or cloud connection can run out for the day. The demo also prints a Berlin request, which has a second source, or you can set `APP_MET_NORWAY_USER_AGENT` to get a second source everywhere.
+
 The gateway connects to providers directly and does not use `HTTP_PROXY` or `HTTPS_PROXY`, so the demo needs a network that allows direct HTTPS.
 
 ## Run with your own providers

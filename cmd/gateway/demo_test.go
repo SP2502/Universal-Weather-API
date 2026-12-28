@@ -266,8 +266,8 @@ func TestDemoPrintedRequestsWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	requests := printedRequest.FindAllStringSubmatch(text, -1)
-	if len(requests) != 2 {
-		t.Fatalf("want two printed requests, got %d:\n%s", len(requests), text)
+	if len(requests) != 3 {
+		t.Fatalf("want three printed requests, got %d:\n%s", len(requests), text)
 	}
 	if status, _ := get(t, "", requests[0][2]); status != http.StatusUnauthorized {
 		t.Fatalf("demo answered without a key: %d", status)
@@ -294,6 +294,30 @@ func TestDemoPrintedRequestsWork(t *testing.T) {
 	}
 	if fixtures.brightSky.Load() != 0 {
 		t.Fatal("Bright Sky was called for New York")
+	}
+}
+
+// Open-Meteo answers 429 when a shared network has used its free daily limit.
+// The Berlin request printed for that case must still succeed.
+func TestDemoPrintedAlternativeSurvivesUsedUpFreeLimit(t *testing.T) {
+	fixtures := newDemoFixtures(t)
+	limited := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(limited.Close)
+	text, err := startDemo(t, "", func(registry *provider.Registry) {
+		fixtures.hook(registry)
+		registry.Register(openmeteo.NewAdapter(limited.URL).WithHTTPClient(limited.Client()))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests := printedRequest.FindAllStringSubmatch(text, -1)
+	last := requests[len(requests)-1]
+	status, body := get(t, last[1], last[2])
+	var forecast demoResult
+	if err := json.Unmarshal(body, &forecast); err != nil || status != http.StatusOK || forecast.Meta.Provider != "bright_sky" || !forecast.Meta.Fallback {
+		t.Fatalf("status %d, %v: %s", status, err, body)
 	}
 }
 

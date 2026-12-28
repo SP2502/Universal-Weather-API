@@ -189,6 +189,8 @@ func (d *demoSession) announce(cfg *config.Config) {
 		b.WriteString(request("/v1/datasets?datasets=forecast,astronomy&lat=40.7128&lon=-74.0060&forecast.points=3&astronomy.date=" + today))
 		b.WriteString("   Add air-quality or marine to the datasets list for more.\n")
 		b.WriteString("\n3. See failover: stop this demo, then start it again with --demo-outage open_meteo_forecast\n")
+		b.WriteString("\nNew York forecast failed? Open-Meteo limits free use per network, so shared office, VPN and cloud\nconnections can run out for the day. Berlin has a second source that takes over:\n")
+		b.WriteString(request("/v1/forecast?lat=52.52&lon=13.405&points=3"))
 	}
 	b.WriteString("\nOn older Windows PowerShell, type curl.exe instead of curl.\n")
 	b.WriteString("This key is random, read-only and stops working when the demo stops, or after 24 hours.\n")
